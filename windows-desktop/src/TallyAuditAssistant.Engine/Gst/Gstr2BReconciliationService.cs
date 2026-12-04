@@ -188,7 +188,7 @@ public sealed class Gstr2BReconciliationService
         var field = new StringBuilder();
         var inQuotes = false;
         var quoteClosed = false;
-        csv = csv.TrimStart('\\uFEFF');
+        csv = csv.TrimStart('\uFEFF');
 
         for (var i = 0; i < csv.Length; i++)
         {
@@ -212,9 +212,9 @@ public sealed class Gstr2BReconciliationService
             {
                 row.Add(field.ToString()); field.Clear(); quoteClosed = false;
             }
-            else if (c is '\\r' or '\\n')
+            else if (c is '\r' or '\n')
             {
-                if (c == '\\r' && i + 1 < csv.Length && csv[i + 1] == '\\n') i++;
+                if (c == '\r' && i + 1 < csv.Length && csv[i + 1] == '\n') i++;
                 row.Add(field.ToString()); field.Clear(); quoteClosed = false;
                 if (row.Any(x => !string.IsNullOrWhiteSpace(x))) rows.Add(row);
                 row = new List<string>();
