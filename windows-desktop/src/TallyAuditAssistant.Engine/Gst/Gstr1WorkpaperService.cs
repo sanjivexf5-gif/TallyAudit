@@ -19,6 +19,15 @@ public sealed class Gstr1WorkpaperService
         ArgumentNullException.ThrowIfNull(sourceRows);
         var rows = sourceRows.ToList();
         var notes = (adjustmentNotes ?? Array.Empty<Gstr1AdjustmentNote>()).ToList();
+        // Voucher IDs are the audit-trail identity across both input sets. Pre-count them so
+        // every colliding row is excluded, including the first occurrence.
+        var duplicateVoucherIds = rows.Select(x => x.VoucherId)
+            .Concat(notes.Select(x => x.VoucherId))
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .GroupBy(x => x.Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var issues = new List<Gstr1ValidationIssue>();
         var accepted = new List<Gstr1OutwardSupply>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -29,6 +38,8 @@ public sealed class Gstr1WorkpaperService
             { Issue("OUTSIDE_PERIOD", "Invoice date is outside the selected return period."); continue; }
             if (string.IsNullOrWhiteSpace(row.VoucherId) || string.IsNullOrWhiteSpace(row.InvoiceNumber))
             { Issue("MISSING_DOCUMENT_ID", "Voucher ID and invoice number are required."); continue; }
+            if (duplicateVoucherIds.Contains(row.VoucherId.Trim()))
+            { Issue("DUPLICATE_SOURCE_VOUCHER_ID", "This source voucher ID is used by more than one GSTR-1 invoice or adjustment note; all colliding rows are excluded."); continue; }
             var duplicateKey = $"{row.Category}|{row.InvoiceNumber.Trim()}|{row.InvoiceDate:yyyyMMdd}";
             if (!seen.Add(duplicateKey)) { Issue("DUPLICATE_DOCUMENT", "Duplicate invoice number and date within the supply category."); continue; }
             if (!ValidateCategory(row.Category, row.RecipientGstin, row.PlaceOfSupplyCode, out var categoryError))
@@ -50,6 +61,8 @@ public sealed class Gstr1WorkpaperService
             if (string.IsNullOrWhiteSpace(note.VoucherId) || string.IsNullOrWhiteSpace(note.NoteNumber) ||
                 string.IsNullOrWhiteSpace(note.OriginalInvoiceNumber))
             { Issue("MISSING_NOTE_REFERENCE", "Voucher ID, note number and original invoice number are required."); continue; }
+            if (duplicateVoucherIds.Contains(note.VoucherId.Trim()))
+            { Issue("DUPLICATE_SOURCE_VOUCHER_ID", "This source voucher ID is used by more than one GSTR-1 invoice or adjustment note; all colliding rows are excluded."); continue; }
             if (!Enum.IsDefined(note.NoteType))
             { Issue("INVALID_NOTE_TYPE", "Adjustment note type is not recognised."); continue; }
             if (note.NoteDate.Date < fromDate.Date || note.NoteDate.Date > toDate.Date)
