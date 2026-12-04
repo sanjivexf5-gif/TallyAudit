@@ -20,13 +20,23 @@ public sealed class Gstr1HsnWorkpaperService
         var rows = sourceLines.ToList();
         var issues = new List<Gstr1HsnIssue>();
         var accepted = new List<Gstr1HsnLine>();
+        var duplicateSourceIds = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.SourceId))
+            .Select(x => x.SourceId.Trim())
+            .GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .Select(group => group.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var minimumDigits = previousFinancialYearAggregateTurnover > 5_00_00_000m ? 6 : 4;
 
         foreach (var row in rows)
         {
             void Issue(string code, string message) => issues.Add(new(row.SourceId, code, message));
-            if (string.IsNullOrWhiteSpace(row.SourceId))
+            var sourceId = row.SourceId?.Trim() ?? string.Empty;
+            if (sourceId.Length == 0)
             { Issue("MISSING_SOURCE_ID", "A source identifier is required for audit traceability."); continue; }
+            if (duplicateSourceIds.Contains(sourceId))
+            { Issue("DUPLICATE_SOURCE_ID", "This source identifier is used by more than one HSN summary line; all rows with the duplicated identifier are excluded."); continue; }
             if (!Enum.IsDefined(row.SupplyTab))
             { Issue("INVALID_SUPPLY_TAB", "Select the B2B or B2C HSN summary tab."); continue; }
             var code = row.HsnCode?.Trim() ?? string.Empty;
@@ -47,7 +57,7 @@ public sealed class Gstr1HsnWorkpaperService
             var calculatedTax = decimal.Round(row.TaxableValue * row.TaxRate / 100m, 2, MidpointRounding.AwayFromZero);
             if (Math.Abs(calculatedTax - row.Igst - row.Cgst - row.Sgst) > TaxRoundingTolerance)
             { Issue("TAX_AMOUNT_MISMATCH", "IGST plus CGST plus SGST differs from rate-derived tax by more than ₹1.00; cess is separate."); continue; }
-            accepted.Add(row with { HsnCode = code, Uqc = row.Uqc.Trim(), Description = row.Description.Trim() });
+            accepted.Add(row with { SourceId = sourceId, HsnCode = code, Uqc = row.Uqc.Trim(), Description = row.Description.Trim() });
         }
 
         var summaries = accepted
