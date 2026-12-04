@@ -60,7 +60,9 @@ public class Gstr1WorkpaperServiceTests
             new Gstr1OutwardSupply("dup-voucher", "INV-2", new(2026,4,3), null, "27",
                 Gstr1SupplyCategory.B2CS, 18, 2000, 360, 0, 0, 0),
             new Gstr1OutwardSupply("UNIQUE", "INV-3", new(2026,4,4), null, "27",
-                Gstr1SupplyCategory.B2CS, 18, 500, 90, 0, 0, 0)
+                Gstr1SupplyCategory.B2CS, 18, 500, 90, 0, 0, 0),
+            new Gstr1OutwardSupply("VALID", "INV-4", new(2026,4,5), null, "27",
+                Gstr1SupplyCategory.B2CS, 18, 700, 126, 0, 0, 0)
         };
         var notes = new[]
         {
@@ -72,8 +74,8 @@ public class Gstr1WorkpaperServiceTests
 
         Assert.Equal(1, result.IncludedRowCount);
         Assert.Equal(0, result.IncludedNoteCount);
-        Assert.Equal(500m, result.TaxableValue);
-        Assert.Equal(3, result.Issues.Count(x => x.Code == "DUPLICATE_SOURCE_VOUCHER_ID"));
+        Assert.Equal(700m, result.TaxableValue);
+        Assert.Equal(4, result.Issues.Count(x => x.Code == "DUPLICATE_SOURCE_VOUCHER_ID"));
         Assert.False(result.IsReadyForReview);
     }
 
