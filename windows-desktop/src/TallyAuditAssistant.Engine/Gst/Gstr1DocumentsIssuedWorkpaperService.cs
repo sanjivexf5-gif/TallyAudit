@@ -24,9 +24,9 @@ public sealed class Gstr1DocumentsIssuedWorkpaperService
         var rows = sourceSeries.ToList();
         var issues = new List<Gstr1DocumentsIssuedIssue>();
         var accepted = new List<Gstr1DocumentSeries>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var conflictingRows = FindConflictingRanges(rows);
 
-        foreach (var row in rows)
+        foreach (var (row, index) in rows.Select((value, index) => (value, index)))
         {
             void Issue(string code, string message) =>
                 issues.Add(new(row.DocumentType, row.SerialNumberFrom, row.SerialNumberTo, code, message));
@@ -64,15 +64,14 @@ public sealed class Gstr1DocumentsIssuedWorkpaperService
             else if (string.Equals(from, to, StringComparison.OrdinalIgnoreCase) && row.TotalDocuments > 1)
             { Issue("TOTAL_EXCEEDS_SERIAL_RANGE", "A single serial number cannot represent more than one document."); continue; }
 
-            var key = $"{row.DocumentType}|{from}|{to}";
-            if (!seen.Add(key))
-            { Issue("DUPLICATE_DOCUMENT_SERIES", "The same document category and serial range has been entered more than once."); continue; }
-
-            var overlap = accepted.FirstOrDefault(existing =>
-                existing.DocumentType == row.DocumentType &&
-                RangesOverlap(existing.SerialNumberFrom, existing.SerialNumberTo, from, to));
-            if (overlap is not null)
-            { Issue("OVERLAPPING_SERIAL_RANGE", "This serial range overlaps another range already entered for the same document category."); continue; }
+            if (conflictingRows.TryGetValue(index, out var conflictCode))
+            {
+                var message = conflictCode == "DUPLICATE_DOCUMENT_SERIES"
+                    ? "This document category and serial range is duplicated; every duplicate row is excluded."
+                    : "This serial range overlaps another range in the same document category; every conflicting row is excluded.";
+                Issue(conflictCode, message);
+                continue;
+            }
 
             accepted.Add(row with { SerialNumberFrom = from, SerialNumberTo = to,
                 EvidenceReference = string.IsNullOrWhiteSpace(row.EvidenceReference) ? null : row.EvidenceReference.Trim() });
@@ -97,6 +96,45 @@ public sealed class Gstr1DocumentsIssuedWorkpaperService
             Issues = issues,
             IsTableRequired = required
         };
+    }
+
+    private static Dictionary<int, string> FindConflictingRanges(IReadOnlyList<Gstr1DocumentSeries> rows)
+    {
+        var conflicts = new Dictionary<int, string>();
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var first = rows[i];
+            if (!Enum.IsDefined(first.DocumentType)) continue;
+            var firstFrom = first.SerialNumberFrom?.Trim() ?? string.Empty;
+            var firstTo = first.SerialNumberTo?.Trim() ?? string.Empty;
+            if (firstFrom.Length == 0 || firstTo.Length == 0) continue;
+
+            for (var j = i + 1; j < rows.Count; j++)
+            {
+                var second = rows[j];
+                if (second.DocumentType != first.DocumentType) continue;
+                var secondFrom = second.SerialNumberFrom?.Trim() ?? string.Empty;
+                var secondTo = second.SerialNumberTo?.Trim() ?? string.Empty;
+                if (secondFrom.Length == 0 || secondTo.Length == 0 ||
+                    !RangesOverlap(firstFrom, firstTo, secondFrom, secondTo))
+                    continue;
+
+                var isDuplicate = string.Equals(firstFrom, secondFrom, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(firstTo, secondTo, StringComparison.OrdinalIgnoreCase);
+                var code = isDuplicate ? "DUPLICATE_DOCUMENT_SERIES" : "OVERLAPPING_SERIAL_RANGE";
+                MarkConflict(conflicts, i, code);
+                MarkConflict(conflicts, j, code);
+            }
+        }
+
+        return conflicts;
+    }
+
+    private static void MarkConflict(Dictionary<int, string> conflicts, int index, string code)
+    {
+        if (!conflicts.TryGetValue(index, out var existing) ||
+            (existing == "OVERLAPPING_SERIAL_RANGE" && code == "DUPLICATE_DOCUMENT_SERIES"))
+            conflicts[index] = code;
     }
 
     private static bool TryGetNumericRange(string from, string to, out (long Start, long End) range)
