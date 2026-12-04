@@ -109,7 +109,7 @@ public sealed class Gstr1WorkpaperService
         }
         if (category == Gstr1SupplyCategory.B2B && (string.IsNullOrWhiteSpace(gstin) || !GstinValidator.IsValid(gstin)))
         { error = ("INVALID_RECIPIENT_GSTIN", "B2B supply requires a structurally and checksum-valid recipient GSTIN."); return false; }
-        if (!string.IsNullOrWhiteSpace(gstin) && !GstinPattern.IsMatch(gstin.Trim()))
+        if (!string.IsNullOrWhiteSpace(gstin) && !GstinValidator.IsValid(gstin))
         { error = ("INVALID_RECIPIENT_GSTIN", "Recipient GSTIN structure or checksum is invalid."); return false; }
         error = default;
         return true;
