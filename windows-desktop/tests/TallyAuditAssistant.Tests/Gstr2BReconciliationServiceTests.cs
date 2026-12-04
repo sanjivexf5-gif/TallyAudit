@@ -78,9 +78,10 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsMalformedQuoting()
     {
-        const string embeddedQuote = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,IN\\"V-1,1000";
-        const string trailingText = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,\\"INV-1\\"oops,1000";
-        const string unterminated = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,\\"INV-1,1000";
+        const string header = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,";
+        var embeddedQuote = header + "IN" + '"' + "V-1,1000";
+        var trailingText = header + '"' + "INV-1" + '"' + "oops,1000";
+        var unterminated = header + '"' + "INV-1,1000";
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(embeddedQuote));
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(trailingText));
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(unterminated));
