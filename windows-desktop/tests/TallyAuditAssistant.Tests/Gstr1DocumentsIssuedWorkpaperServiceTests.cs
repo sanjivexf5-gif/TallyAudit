@@ -59,9 +59,34 @@ public sealed class Gstr1DocumentsIssuedWorkpaperServiceTests
 
         var result = _service.Prepare(new(2026, 4, 1), new(2026, 4, 30), rows);
 
-        Assert.Equal(2, result.IncludedSeriesCount);
+        Assert.Single(result.Series);
+        Assert.Equal(Gstr1DocumentType.CreditNote, result.Series[0].DocumentType);
+        Assert.Equal(3, result.Issues.Count(x =>
+            x.Code is "OVERLAPPING_SERIAL_RANGE" or "DUPLICATE_DOCUMENT_SERIES"));
         Assert.Contains(result.Issues, x => x.Code == "OVERLAPPING_SERIAL_RANGE");
         Assert.Contains(result.Issues, x => x.Code == "DUPLICATE_DOCUMENT_SERIES");
+    }
+
+    [Fact]
+    public void Prepare_ExcludesEveryOverlappingRangeRegardlessOfInputOrder()
+    {
+        var first = new Gstr1DocumentSeries(Gstr1DocumentType.OutwardSupplyInvoice, "INV-001", "INV-050", 50, 0);
+        var second = new Gstr1DocumentSeries(Gstr1DocumentType.OutwardSupplyInvoice, "INV-040", "INV-060", 21, 0);
+        var third = new Gstr1DocumentSeries(Gstr1DocumentType.OutwardSupplyInvoice, "INV-055", "INV-070", 16, 0);
+        var unrelated = new Gstr1DocumentSeries(Gstr1DocumentType.CreditNote, "CN-001", "CN-005", 5, 0);
+
+        var forward = _service.Prepare(new(2026, 4, 1), new(2026, 4, 30),
+            new[] { first, second, third, unrelated });
+        var reverse = _service.Prepare(new(2026, 4, 1), new(2026, 4, 30),
+            new[] { third, second, first, unrelated });
+
+        Assert.Single(forward.Series);
+        Assert.Single(reverse.Series);
+        Assert.Equal(Gstr1DocumentType.CreditNote, forward.Series[0].DocumentType);
+        Assert.Equal(Gstr1DocumentType.CreditNote, reverse.Series[0].DocumentType);
+        Assert.Equal(3, forward.Issues.Count(x => x.Code == "OVERLAPPING_SERIAL_RANGE"));
+        Assert.Equal(3, reverse.Issues.Count(x => x.Code == "OVERLAPPING_SERIAL_RANGE"));
+        Assert.Equal(forward.TotalDocuments, reverse.TotalDocuments);
     }
 
     [Fact]
