@@ -42,11 +42,22 @@ public sealed class Gstr1DocumentsIssuedWorkpaperService
             if (row.CancelledDocuments < 0 || row.CancelledDocuments > row.TotalDocuments)
             { Issue("INVALID_CANCELLED_COUNT", "Cancelled documents must be between zero and total documents."); continue; }
 
+            var fromSuffix = NumericSuffix.Match(from);
+            var toSuffix = NumericSuffix.Match(to);
+            if (fromSuffix.Success || toSuffix.Success)
+            {
+                if (!fromSuffix.Success || !toSuffix.Success ||
+                    !string.Equals(fromSuffix.Groups[1].Value, toSuffix.Groups[1].Value, StringComparison.OrdinalIgnoreCase) ||
+                    !long.TryParse(fromSuffix.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _) ||
+                    !long.TryParse(toSuffix.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out _))
+                { Issue("INVALID_SERIAL_RANGE_FORMAT", "From and To serial numbers must use the same prefix and a valid numeric suffix."); continue; }
+            }
+
             if (TryGetNumericRange(from, to, out var range))
             {
                 if (range.End < range.Start)
                 { Issue("REVERSED_SERIAL_RANGE", "To serial number must not precede From serial number."); continue; }
-                var capacity = range.End - range.Start + 1;
+                var capacity = (decimal)range.End - range.Start + 1m;
                 if (row.TotalDocuments > capacity)
                 { Issue("TOTAL_EXCEEDS_SERIAL_RANGE", "Total documents cannot exceed the number of serials in the stated range."); continue; }
             }
