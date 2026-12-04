@@ -51,6 +51,33 @@ public class Gstr1WorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_ExcludesEveryRowWhenSourceVoucherIdIsReusedAcrossInvoicesAndNotes()
+    {
+        var rows = new[]
+        {
+            new Gstr1OutwardSupply(" DUP-VOUCHER ", "INV-1", new(2026,4,2), null, "27",
+                Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0),
+            new Gstr1OutwardSupply("dup-voucher", "INV-2", new(2026,4,3), null, "27",
+                Gstr1SupplyCategory.B2CS, 18, 2000, 360, 0, 0, 0),
+            new Gstr1OutwardSupply("UNIQUE", "INV-3", new(2026,4,4), null, "27",
+                Gstr1SupplyCategory.B2CS, 18, 500, 90, 0, 0, 0)
+        };
+        var notes = new[]
+        {
+            new Gstr1AdjustmentNote("unique", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
+                "INV-3", new(2026,4,4), null, "27", Gstr1SupplyCategory.B2CS, 18, 100, 18, 0, 0, 0)
+        };
+
+        var result = _service.Prepare(From, To, rows, notes);
+
+        Assert.Equal(1, result.IncludedRowCount);
+        Assert.Equal(0, result.IncludedNoteCount);
+        Assert.Equal(500m, result.TaxableValue);
+        Assert.Equal(3, result.Issues.Count(x => x.Code == "DUPLICATE_SOURCE_VOUCHER_ID"));
+        Assert.False(result.IsReadyForReview);
+    }
+
+    [Fact]
     public void Prepare_RequiresRecipientGstinForB2B()
     {
         var row = new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2B, 18, 1000, 0, 90, 90, 0);
