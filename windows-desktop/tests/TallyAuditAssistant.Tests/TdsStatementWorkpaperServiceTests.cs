@@ -108,6 +108,32 @@ public sealed class TdsStatementWorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_NormalizesAcceptedLineAndChallanIdentifiers()
+    {
+        var sourceLine = Line() with
+        {
+            DeducteePan = " abcpe1234f ",
+            SectionOrProvision = " 194C ",
+            ChallanReference = " CIN-001 ",
+            DeducteeReference = " V-1 "
+        };
+        var sourceChallan = new TdsStatementChallan(" CIN-001 ", new(2026, 5, 7), 9000m);
+
+        var result = _service.Prepare(TdsStatementKind.NonSalaryResident,
+            new(2026, 4, 1), new(2026, 6, 30), "TY 2026-27", 1,
+            "ABCD12345E", new[] { sourceLine }, new[] { sourceChallan });
+
+        Assert.True(result.IsReadyForReview);
+        var acceptedLine = Assert.Single(result.Lines);
+        var acceptedChallan = Assert.Single(result.Challans);
+        Assert.Equal("ABCPE1234F", acceptedLine.DeducteePan);
+        Assert.Equal("194C", acceptedLine.SectionOrProvision);
+        Assert.Equal("CIN-001", acceptedLine.ChallanReference);
+        Assert.Equal("V-1", acceptedLine.DeducteeReference);
+        Assert.Equal("CIN-001", acceptedChallan.ChallanReference);
+    }
+
+    [Fact]
     public void Prepare_ExcludesAllRowsWithDuplicateDeducteeSourceReferences()
     {
         var duplicateOne = new TdsStatementLine("ABCPE1234F", "194C", new(2026, 4, 15),
