@@ -70,6 +70,35 @@ public class Gstr3BWorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_ReservesSourceIdsEvenWhenFirstRowHasInvalidClassification()
+    {
+        var liabilities = new[]
+        {
+            new Gstr3BLiabilityLine("REUSED", new(2026,4,2), (Gstr3BLiabilitySection)999, 1000, 0, 90, 90, 0),
+            new Gstr3BLiabilityLine("REUSED", new(2026,4,3), Gstr3BLiabilitySection.OutwardTaxable, 1000, 0, 90, 90, 0)
+        };
+        var itc = new[]
+        {
+            new Gstr3BItcLine("ITC-REUSED", new(2026,4,2), (Gstr3BItcCategory)999, 0, 100, 100, 0),
+            new Gstr3BItcLine("ITC-REUSED", new(2026,4,3), Gstr3BItcCategory.OtherEligible, 0, 100, 100, 0)
+        };
+        var reversals = new[]
+        {
+            new Gstr3BItcReversal("REV-REUSED", new(2026,4,2), (Gstr3BReversalCategory)999, 0, 10, 10, 0),
+            new Gstr3BItcReversal("REV-REUSED", new(2026,4,3), Gstr3BReversalCategory.OtherReversal, 0, 10, 10, 0)
+        };
+
+        var result = _service.Prepare(From, To, liabilities, itc, reversals);
+
+        Assert.Empty(result.Liabilities);
+        Assert.Empty(result.ItcAvailable);
+        Assert.Empty(result.ItcReversals);
+        Assert.Equal(3, result.Issues.Count(x => x.Code.StartsWith("INVALID_", StringComparison.Ordinal)));
+        Assert.Equal(3, result.Issues.Count(x => x.Code == "DUPLICATE_SOURCE_ID"));
+        Assert.False(result.IsReadyForReview);
+    }
+
+    [Fact]
     public void Prepare_RejectsInvalidPeriodAndNullInputs()
     {
         Assert.Throws<ArgumentException>(() => _service.Prepare(To, From, Array.Empty<Gstr3BLiabilityLine>(),
