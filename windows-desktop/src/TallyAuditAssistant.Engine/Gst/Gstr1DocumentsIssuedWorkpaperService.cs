@@ -133,7 +133,7 @@ public sealed class Gstr1DocumentsIssuedWorkpaperService
     private static void MarkConflict(Dictionary<int, string> conflicts, int index, string code)
     {
         if (!conflicts.TryGetValue(index, out var existing) ||
-            (existing == "DUPLICATE_DOCUMENT_SERIES" && code == "OVERLAPPING_SERIAL_RANGE"))
+            (existing == "OVERLAPPING_SERIAL_RANGE" && code == "DUPLICATE_DOCUMENT_SERIES"))
             conflicts[index] = code;
     }
 
