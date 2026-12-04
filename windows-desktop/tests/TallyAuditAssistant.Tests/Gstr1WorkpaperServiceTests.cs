@@ -14,8 +14,8 @@ public class Gstr1WorkpaperServiceTests
     {
         var rows = new[]
         {
-            new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), "27AAACB2222D1Z9", "27", Gstr1SupplyCategory.B2B, 18, 10000, 0, 900, 900, 0),
-            new Gstr1OutwardSupply("V2", "INV-2", new(2026,4,3), "27AAACB2222D1Z9", "27", Gstr1SupplyCategory.B2B, 18, 5000, 0, 450, 450, 0),
+            new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), "27AAACB2222D1ZF", "27", Gstr1SupplyCategory.B2B, 18, 10000, 0, 900, 900, 0),
+            new Gstr1OutwardSupply("V2", "INV-2", new(2026,4,3), "27AAACB2222D1ZF", "27", Gstr1SupplyCategory.B2B, 18, 5000, 0, 450, 450, 0),
             new Gstr1OutwardSupply("V3", "INV-3", new(2026,4,4), null, "29", Gstr1SupplyCategory.B2CS, 5, 2000, 100, 0, 0, 0)
         };
         var result = _service.Prepare(From, To, rows);
@@ -80,6 +80,20 @@ public class Gstr1WorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_RejectsRecipientGstinWithInvalidChecksum()
+    {
+        var row = new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), "27AAACB2222D1Z9", "27",
+            Gstr1SupplyCategory.B2B, 18, 1000, 0, 90, 90, 0);
+
+        var result = _service.Prepare(From, To, new[] { row });
+
+        Assert.Empty(result.Summaries);
+        Assert.Contains(result.Issues, x => x.Code == "INVALID_RECIPIENT_GSTIN" &&
+            x.Message.Contains("checksum", StringComparison.OrdinalIgnoreCase));
+        Assert.False(result.IsReadyForReview);
+    }
+
+    [Fact]
     public void Prepare_RequiresRecipientGstinForB2B()
     {
         var row = new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2B, 18, 1000, 0, 90, 90, 0);
@@ -123,14 +137,14 @@ public class Gstr1WorkpaperServiceTests
     [Fact]
     public void Prepare_NetsCreditAndDebitNotesSeparatelyAndKeepsOriginalInvoiceTrace()
     {
-        var invoice = new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), "27AAACB2222D1Z9", "27",
+        var invoice = new Gstr1OutwardSupply("V1", "INV-1", new(2026,4,2), "27AAACB2222D1ZF", "27",
             Gstr1SupplyCategory.B2B, 18, 10000, 0, 900, 900, 0);
         var notes = new[]
         {
             new Gstr1AdjustmentNote("V2", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
-                "INV-1", new(2026,4,2), "27AAACB2222D1Z9", "27", Gstr1SupplyCategory.B2B, 18, 1000, 0, 90, 90, 0),
+                "INV-1", new(2026,4,2), "27AAACB2222D1ZF", "27", Gstr1SupplyCategory.B2B, 18, 1000, 0, 90, 90, 0),
             new Gstr1AdjustmentNote("V3", "DN-1", new(2026,4,12), Gstr1AdjustmentNoteType.DebitNote,
-                "INV-1", new(2026,4,2), "27AAACB2222D1Z9", "27", Gstr1SupplyCategory.B2B, 18, 500, 0, 45, 45, 0)
+                "INV-1", new(2026,4,2), "27AAACB2222D1ZF", "27", Gstr1SupplyCategory.B2B, 18, 500, 0, 45, 45, 0)
         };
         var result = _service.Prepare(From, To, new[] { invoice }, notes);
         Assert.True(result.IsReadyForReview);
