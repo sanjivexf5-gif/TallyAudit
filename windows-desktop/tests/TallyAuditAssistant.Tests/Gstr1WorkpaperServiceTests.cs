@@ -41,9 +41,9 @@ public class Gstr1WorkpaperServiceTests
             new Gstr1OutwardSupply("V5", "NOTE-1", new(2026,4,5), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0, true)
         };
         var result = _service.Prepare(From, To, rows);
-        Assert.Equal(1, result.IncludedRowCount);
-        Assert.Equal(4, result.Issues.Count);
-        Assert.Contains(result.Issues, x => x.Code == "DUPLICATE_DOCUMENT");
+        Assert.Equal(0, result.IncludedRowCount);
+        Assert.Equal(5, result.Issues.Count);
+        Assert.Equal(2, result.Issues.Count(x => x.Code == "DUPLICATE_DOCUMENT"));
         Assert.Contains(result.Issues, x => x.Code == "TAX_AMOUNT_MISMATCH");
         Assert.Contains(result.Issues, x => x.Code == "OUTSIDE_PERIOD");
         Assert.Contains(result.Issues, x => x.Code == "LEGACY_CREDIT_NOTE_REVIEW");
@@ -169,9 +169,11 @@ public class Gstr1WorkpaperServiceTests
     {
         var notes = new[]
         {
-            new Gstr1AdjustmentNote("V1", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
+            new Gstr1AdjustmentNote("V1", "CN-INVALID", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
                 "INV-1", new(2026,4,11), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0),
             new Gstr1AdjustmentNote("V2", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
+                "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0),
+            new Gstr1AdjustmentNote("V3", " cn-1 ", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
                 "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0)
         };
         var result = _service.Prepare(From, To, Array.Empty<Gstr1OutwardSupply>(), notes);
@@ -179,4 +181,50 @@ public class Gstr1WorkpaperServiceTests
         Assert.Contains(result.Issues, x => x.Code == "DUPLICATE_ADJUSTMENT_NOTE");
         Assert.False(result.IsReadyForReview);
     }
+
+    [Fact]
+    public void Prepare_ExcludesEveryDuplicateInvoiceRegardlessOfSourceOrder()
+    {
+        var first = new Gstr1OutwardSupply("V1", " DUP-INV ", new(2026, 4, 2), null, "27",
+            Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0);
+        var second = first with { VoucherId = "V2", InvoiceNumber = "dup-inv", TaxableValue = 2000, Igst = 360 };
+        var independent = first with { VoucherId = "V3", InvoiceNumber = "UNIQUE", TaxableValue = 500, Igst = 90 };
+
+        var forward = _service.Prepare(From, To, new[] { first, second, independent });
+        var reverse = _service.Prepare(From, To, new[] { second, first, independent });
+
+        Assert.Equal(1, forward.IncludedRowCount);
+        Assert.Equal(1, reverse.IncludedRowCount);
+        Assert.Equal(500m, forward.TaxableValue);
+        Assert.Equal(forward.TaxableValue, reverse.TaxableValue);
+        Assert.Equal(2, forward.Issues.Count(x => x.Code == "DUPLICATE_DOCUMENT"));
+        Assert.Equal(2, reverse.Issues.Count(x => x.Code == "DUPLICATE_DOCUMENT"));
+        Assert.False(forward.IsReadyForReview);
+        Assert.False(reverse.IsReadyForReview);
+    }
+
+    [Fact]
+    public void Prepare_ExcludesEveryDuplicateAdjustmentNoteRegardlessOfSourceOrder()
+    {
+        var first = new Gstr1AdjustmentNote("V1", " CN-1 ", new(2026, 4, 10),
+            Gstr1AdjustmentNoteType.CreditNote, "INV-1", new(2026, 4, 2), null, "27",
+            Gstr1SupplyCategory.B2CS, 18, 100, 18, 0, 0, 0);
+        var second = first with { VoucherId = "V2", NoteNumber = "cn-1", TaxableValue = 200, Igst = 36 };
+        var independent = first with { VoucherId = "V3", NoteNumber = "CN-2", TaxableValue = 50, Igst = 9 };
+
+        var forward = _service.Prepare(From, To, Array.Empty<Gstr1OutwardSupply>(),
+            new[] { first, second, independent });
+        var reverse = _service.Prepare(From, To, Array.Empty<Gstr1OutwardSupply>(),
+            new[] { second, first, independent });
+
+        Assert.Equal(1, forward.IncludedNoteCount);
+        Assert.Equal(1, reverse.IncludedNoteCount);
+        Assert.Equal(-50m, forward.TaxableValue);
+        Assert.Equal(forward.TaxableValue, reverse.TaxableValue);
+        Assert.Equal(2, forward.Issues.Count(x => x.Code == "DUPLICATE_ADJUSTMENT_NOTE"));
+        Assert.Equal(2, reverse.Issues.Count(x => x.Code == "DUPLICATE_ADJUSTMENT_NOTE"));
+        Assert.False(forward.IsReadyForReview);
+        Assert.False(reverse.IsReadyForReview);
+    }
+
 }

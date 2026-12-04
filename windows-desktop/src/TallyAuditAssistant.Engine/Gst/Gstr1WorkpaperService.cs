@@ -25,9 +25,17 @@ public sealed class Gstr1WorkpaperService
             .Where(g => g.Count() > 1)
             .Select(g => g.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Pre-count duplicate invoice identities so every colliding row is excluded,
+        // independent of source ordering (rather than accepting whichever row appears first).
+        var duplicateDocumentKeys = rows
+            .Where(x => !string.IsNullOrWhiteSpace(x.InvoiceNumber))
+            .GroupBy(x => $"{(int)x.Category}|{x.InvoiceNumber.Trim()}|{x.InvoiceDate:yyyyMMdd}", StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         var issues = new List<Gstr1ValidationIssue>();
         var accepted = new List<Gstr1OutwardSupply>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in rows)
         {
             void Issue(string code, string message) => issues.Add(new(row.VoucherId, row.InvoiceNumber, code, message));
@@ -37,8 +45,9 @@ public sealed class Gstr1WorkpaperService
             { Issue("MISSING_DOCUMENT_ID", "Voucher ID and invoice number are required."); continue; }
             if (duplicateVoucherIds.Contains(row.VoucherId.Trim()))
             { Issue("DUPLICATE_SOURCE_VOUCHER_ID", "This source voucher ID is used by more than one GSTR-1 invoice or adjustment note; all colliding rows are excluded."); continue; }
-            var duplicateKey = $"{row.Category}|{row.InvoiceNumber.Trim()}|{row.InvoiceDate:yyyyMMdd}";
-            if (!seen.Add(duplicateKey)) { Issue("DUPLICATE_DOCUMENT", "Duplicate invoice number and date within the supply category."); continue; }
+            var duplicateKey = $"{(int)row.Category}|{row.InvoiceNumber.Trim()}|{row.InvoiceDate:yyyyMMdd}";
+            if (duplicateDocumentKeys.Contains(duplicateKey))
+            { Issue("DUPLICATE_DOCUMENT", "This invoice number and date occurs more than once within the supply category; all colliding rows are excluded."); continue; }
             if (!ValidateCategory(row.Category, row.RecipientGstin, row.PlaceOfSupplyCode, out var categoryError))
             { Issue(categoryError.Code, categoryError.Message); continue; }
             if (row.Category == Gstr1SupplyCategory.B2CL && !ValidateB2cl(row.InvoiceDate, row.InvoiceValue, row.SupplierStateCode, row.PlaceOfSupplyCode, out var b2clError))
@@ -50,8 +59,14 @@ public sealed class Gstr1WorkpaperService
             accepted.Add(row);
         }
 
+        // Apply the same order-independent duplicate protection to adjustment notes.
+        var duplicateNoteKeys = notes
+            .Where(x => !string.IsNullOrWhiteSpace(x.NoteNumber))
+            .GroupBy(x => $"{(int)x.NoteType}|{x.NoteNumber.Trim()}|{x.NoteDate:yyyyMMdd}", StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var acceptedNotes = new List<Gstr1AdjustmentNote>();
-        var seenNotes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var note in notes)
         {
             void Issue(string code, string message) => issues.Add(new(note.VoucherId, note.NoteNumber, code, message));
@@ -64,9 +79,9 @@ public sealed class Gstr1WorkpaperService
             { Issue("INVALID_NOTE_TYPE", "Adjustment note type is not recognised."); continue; }
             if (note.NoteDate.Date < fromDate.Date || note.NoteDate.Date > toDate.Date)
             { Issue("NOTE_OUTSIDE_PERIOD", "Note date is outside the selected return period."); continue; }
-            var key = $"{note.NoteType}|{note.NoteNumber.Trim()}|{note.NoteDate:yyyyMMdd}";
-            if (!seenNotes.Add(key))
-            { Issue("DUPLICATE_ADJUSTMENT_NOTE", "Duplicate adjustment note number, date and type."); continue; }
+            var key = $"{(int)note.NoteType}|{note.NoteNumber.Trim()}|{note.NoteDate:yyyyMMdd}";
+            if (duplicateNoteKeys.Contains(key))
+            { Issue("DUPLICATE_ADJUSTMENT_NOTE", "This adjustment note number, date and type occurs more than once; all colliding notes are excluded."); continue; }
             if (note.OriginalInvoiceDate.Date > note.NoteDate.Date)
             { Issue("INVALID_ORIGINAL_INVOICE_DATE", "Original invoice date cannot be later than the adjustment note date."); continue; }
             if (!ValidateCategory(note.Category, note.RecipientGstin, note.PlaceOfSupplyCode, out var categoryError))
