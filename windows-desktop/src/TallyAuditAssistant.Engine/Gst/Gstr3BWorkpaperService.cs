@@ -43,30 +43,30 @@ public sealed class Gstr3BWorkpaperService
         foreach (var row in liabilityRows)
         {
             var tax = new Gstr3BTaxHeadSummary(row.Igst, row.Cgst, row.Sgst, row.Cess);
+            if (!Validate(row.SourceId, row.DocumentDate, row.TaxableValue, tax, "Liability", liabilityIds)) continue;
             if (!Enum.IsDefined(row.Section))
             { issues.Add(new(row.SourceId ?? string.Empty, "INVALID_LIABILITY_SECTION", "Liability section is not recognised.")); continue; }
-            if (Validate(row.SourceId, row.DocumentDate, row.TaxableValue, tax, "Liability", liabilityIds))
-                acceptedLiabilities.Add(row);
+            acceptedLiabilities.Add(row);
         }
 
         var acceptedItc = new List<Gstr3BItcLine>();
         foreach (var row in itcRows)
         {
             var tax = new Gstr3BTaxHeadSummary(row.Igst, row.Cgst, row.Sgst, row.Cess);
+            if (!Validate(row.SourceId, row.DocumentDate, 0, tax, "ITC", itcIds)) continue;
             if (!Enum.IsDefined(row.Category))
             { issues.Add(new(row.SourceId ?? string.Empty, "INVALID_ITC_CATEGORY", "ITC category is not recognised.")); continue; }
-            if (Validate(row.SourceId, row.DocumentDate, 0, tax, "ITC", itcIds))
-                acceptedItc.Add(row);
+            acceptedItc.Add(row);
         }
 
         var acceptedReversals = new List<Gstr3BItcReversal>();
         foreach (var row in reversalRows)
         {
             var tax = new Gstr3BTaxHeadSummary(row.Igst, row.Cgst, row.Sgst, row.Cess);
+            if (!Validate(row.SourceId, row.DocumentDate, 0, tax, "ITC reversal", reversalIds)) continue;
             if (!Enum.IsDefined(row.Category))
             { issues.Add(new(row.SourceId ?? string.Empty, "INVALID_REVERSAL_CATEGORY", "ITC reversal category is not recognised.")); continue; }
-            if (Validate(row.SourceId, row.DocumentDate, 0, tax, "ITC reversal", reversalIds))
-                acceptedReversals.Add(row);
+            acceptedReversals.Add(row);
         }
 
         var liabilitySummary = acceptedLiabilities.GroupBy(x => x.Section).OrderBy(x => x.Key)
