@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace TallyAuditAssistant.Engine.Gst;
 
 /// <summary>
@@ -8,7 +6,6 @@ namespace TallyAuditAssistant.Engine.Gst;
 /// </summary>
 public sealed class Gstr1WorkpaperService
 {
-    private static readonly Regex GstinPattern = new("^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private const decimal RoundingTolerance = 1.00m;
 
     public Gstr1Workpaper Prepare(DateTime fromDate, DateTime toDate,
@@ -110,10 +107,10 @@ public sealed class Gstr1WorkpaperService
             if (string.IsNullOrWhiteSpace(pos) || pos.Length != 2 || !pos.All(char.IsDigit))
             { error = ("INVALID_POS", "A two-digit place-of-supply state code is required."); return false; }
         }
-        if (category == Gstr1SupplyCategory.B2B && (string.IsNullOrWhiteSpace(gstin) || !GstinPattern.IsMatch(gstin.Trim())))
-        { error = ("INVALID_RECIPIENT_GSTIN", "B2B supply requires a structurally valid recipient GSTIN."); return false; }
-        if (!string.IsNullOrWhiteSpace(gstin) && !GstinPattern.IsMatch(gstin.Trim()))
-        { error = ("INVALID_RECIPIENT_GSTIN", "Recipient GSTIN format is invalid."); return false; }
+        if (category == Gstr1SupplyCategory.B2B && (string.IsNullOrWhiteSpace(gstin) || !GstinValidator.IsValid(gstin)))
+        { error = ("INVALID_RECIPIENT_GSTIN", "B2B supply requires a structurally and checksum-valid recipient GSTIN."); return false; }
+        if (!string.IsNullOrWhiteSpace(gstin) && !GstinValidator.IsValid(gstin))
+        { error = ("INVALID_RECIPIENT_GSTIN", "Recipient GSTIN structure or checksum is invalid."); return false; }
         error = default;
         return true;
     }
