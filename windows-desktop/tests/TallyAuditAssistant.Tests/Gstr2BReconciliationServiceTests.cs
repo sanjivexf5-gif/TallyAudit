@@ -43,7 +43,7 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsDuplicateNormalizedHeaders()
     {
-        const string csv = "GSTIN of supplier,Invoice number,Invoice number,Invoice Value\\n" +
+        const string csv = "GSTIN of supplier,Invoice number,Invoice number,Invoice Value\n" +
             "27AAACB2222D1ZF,INV-1,INV-2,1000";
         var ex = Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(csv));
         Assert.Contains("duplicate headers", ex.Message);
@@ -52,8 +52,8 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsRowsWithExtraOrMissingFields()
     {
-        const string extra = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,INV-1,1000,EXTRA";
-        const string missing = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,INV-1";
+        const string extra = "GSTIN,Invoice number,Invoice Value\n27AAACB2222D1ZF,INV-1,1000,EXTRA";
+        const string missing = "GSTIN,Invoice number,Invoice Value\n27AAACB2222D1ZF,INV-1";
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(extra));
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(missing));
     }
@@ -61,8 +61,8 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsInvalidOrMissingInvoiceDateWhenDateColumnExists()
     {
-        const string invalid = "GSTIN,Invoice number,Invoice Date,Invoice Value\\n27AAACB2222D1ZF,INV-1,not-a-date,1000";
-        const string missing = "GSTIN,Invoice number,Invoice Date,Invoice Value\\n27AAACB2222D1ZF,INV-1,,1000";
+        const string invalid = "GSTIN,Invoice number,Invoice Date,Invoice Value\n27AAACB2222D1ZF,INV-1,not-a-date,1000";
+        const string missing = "GSTIN,Invoice number,Invoice Date,Invoice Value\n27AAACB2222D1ZF,INV-1,,1000";
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(invalid));
         Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(missing));
     }
@@ -70,7 +70,7 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsNegativeAmounts()
     {
-        const string csv = "GSTIN,Invoice number,Invoice Value,Taxable Value\\n27AAACB2222D1ZF,INV-1,1000,-100";
+        const string csv = "GSTIN,Invoice number,Invoice Value,Taxable Value\n27AAACB2222D1ZF,INV-1,1000,-100";
         var ex = Assert.Throws<InvalidDataException>(() => Gstr2BReconciliationService.ParseCsv(csv));
         Assert.Contains("Negative taxable value", ex.Message);
     }
@@ -78,7 +78,7 @@ public class Gstr2BReconciliationServiceTests
     [Fact]
     public void ParseCsv_RejectsMalformedQuoting()
     {
-        const string header = "GSTIN,Invoice number,Invoice Value\\n27AAACB2222D1ZF,";
+        const string header = "GSTIN,Invoice number,Invoice Value\n27AAACB2222D1ZF,";
         var embeddedQuote = header + "IN" + '"' + "V-1,1000";
         var trailingText = header + '"' + "INV-1" + '"' + "oops,1000";
         var unterminated = header + '"' + "INV-1,1000";
