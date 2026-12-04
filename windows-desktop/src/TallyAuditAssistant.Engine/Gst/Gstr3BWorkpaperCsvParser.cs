@@ -41,8 +41,9 @@ public static class Gstr3BWorkpaperCsvParser
         var rows = ReadRows(csv);
         if (rows.Count < 2) throw new InvalidDataException("GSTR-3B CSV must contain a header and at least one source row.");
 
-        var headerPairs = rows[0].Select((value, index) => (Name: Normalize(value), Index: index))
-            .Where(x => x.Name.Length > 0).ToArray();
+        var headerPairs = rows[0].Select((value, index) => (Name: Normalize(value), Index: index)).ToArray();
+        if (headerPairs.Any(x => x.Name.Length == 0))
+            throw new InvalidDataException("GSTR-3B CSV contains a blank column header.");
         var duplicates = headerPairs.GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
         if (duplicates.Length > 0)
@@ -51,6 +52,9 @@ public static class Gstr3BWorkpaperCsvParser
         var missing = required.Where(x => !headers.ContainsKey(Normalize(x))).ToArray();
         if (missing.Length > 0)
             throw new InvalidDataException($"Required GSTR-3B {categoryHeader} CSV columns missing: {string.Join(", ", missing)}.");
+        var unexpected = headers.Keys.Where(x => !required.Select(Normalize).Contains(x, StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (unexpected.Length > 0)
+            throw new InvalidDataException($"GSTR-3B CSV contains unsupported columns: {string.Join(", ", unexpected)}.");
 
         string Get(IReadOnlyList<string> row, string name)
         {
