@@ -41,9 +41,9 @@ public class Gstr1WorkpaperServiceTests
             new Gstr1OutwardSupply("V5", "NOTE-1", new(2026,4,5), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0, true)
         };
         var result = _service.Prepare(From, To, rows);
-        Assert.Equal(1, result.IncludedRowCount);
-        Assert.Equal(4, result.Issues.Count);
-        Assert.Contains(result.Issues, x => x.Code == "DUPLICATE_DOCUMENT");
+        Assert.Equal(0, result.IncludedRowCount);
+        Assert.Equal(5, result.Issues.Count);
+        Assert.Equal(2, result.Issues.Count(x => x.Code == "DUPLICATE_DOCUMENT"));
         Assert.Contains(result.Issues, x => x.Code == "TAX_AMOUNT_MISMATCH");
         Assert.Contains(result.Issues, x => x.Code == "OUTSIDE_PERIOD");
         Assert.Contains(result.Issues, x => x.Code == "LEGACY_CREDIT_NOTE_REVIEW");
@@ -169,9 +169,11 @@ public class Gstr1WorkpaperServiceTests
     {
         var notes = new[]
         {
-            new Gstr1AdjustmentNote("V1", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
+            new Gstr1AdjustmentNote("V1", "CN-INVALID", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
                 "INV-1", new(2026,4,11), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0),
             new Gstr1AdjustmentNote("V2", "CN-1", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
+                "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0),
+            new Gstr1AdjustmentNote("V3", " cn-1 ", new(2026,4,10), Gstr1AdjustmentNoteType.CreditNote,
                 "INV-1", new(2026,4,2), null, "27", Gstr1SupplyCategory.B2CS, 18, 1000, 180, 0, 0, 0)
         };
         var result = _service.Prepare(From, To, Array.Empty<Gstr1OutwardSupply>(), notes);
