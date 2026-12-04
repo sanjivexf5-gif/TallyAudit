@@ -115,53 +115,152 @@ public sealed class Gstr2BReconciliationService
 
     public static IReadOnlyList<Gstr2BInvoice> ParseCsv(string csv)
     {
-        if(string.IsNullOrWhiteSpace(csv)) throw new InvalidDataException("CSV file is empty.");
-        var rows=ReadRows(csv);
-        if(rows.Count<2) throw new InvalidDataException("CSV must contain a header and at least one invoice row.");
-        var headers=rows[0].Select((v,i)=>(Key:Header(v),Index:i)).Where(x=>x.Key.Length>0)
-            .GroupBy(x=>x.Key,StringComparer.OrdinalIgnoreCase).ToDictionary(g=>g.Key,g=>g.First().Index,StringComparer.OrdinalIgnoreCase);
-        int Col(params string[] names){foreach(var n in names)if(headers.TryGetValue(Header(n),out var i))return i;return -1;}
-        var gst=Col("GSTIN of supplier","Supplier GSTIN","GSTIN/UIN of Supplier","GSTIN");
-        var inv=Col("Invoice number","Invoice No","Document Number","Note Number");
-        var date=Col("Invoice Date","Document Date","Note Date"); var value=Col("Invoice Value","Document Value","Note Value");
-        var taxable=Col("Taxable Value","Taxable Amount");var igst=Col("Integrated Tax","IGST");
-        var cgst=Col("Central Tax","CGST");var sgst=Col("State/UT Tax","State Tax","SGST");var cess=Col("Cess");
-        if(gst<0||inv<0||value<0)throw new InvalidDataException("Required columns missing: supplier GSTIN, invoice number and invoice value.");
-        string Cell(List<string> r,int i)=>i>=0&&i<r.Count?r[i].Trim():"";
-        var result=new List<Gstr2BInvoice>();
-        for(var n=1;n<rows.Count;n++){
-            var r=rows[n];if(r.All(string.IsNullOrWhiteSpace))continue;
-            var g=NormalizeGstin(Cell(r,gst));var number=Cell(r,inv);
-            if(g.Length==0&&number.Length==0)continue;
-            if(!GstinValidator.IsValid(g))throw new InvalidDataException($"Invalid supplier GSTIN format or checksum on CSV row {n+1}.");
-            if(number.Length==0)throw new InvalidDataException($"Missing invoice number on CSV row {n+1}.");
-            result.Add(new(g,number,ParseDate(Cell(r,date)),Amount(Cell(r,value),n+1,"invoice value"),
-                Amount(Cell(r,taxable),n+1,"taxable value"),Amount(Cell(r,igst),n+1,"IGST"),
-                Amount(Cell(r,cgst),n+1,"CGST"),Amount(Cell(r,sgst),n+1,"SGST"),Amount(Cell(r,cess),n+1,"cess")));
+        if (string.IsNullOrWhiteSpace(csv))
+            throw new InvalidDataException("CSV file is empty.");
+        var rows = ReadRows(csv);
+        if (rows.Count < 2)
+            throw new InvalidDataException("CSV must contain a header and at least one invoice row.");
+
+        var headerNames = rows[0].Select(Header).ToArray();
+        if (headerNames.Any(x => x.Length == 0))
+            throw new InvalidDataException("GSTR-2B CSV contains a blank column header.");
+        var duplicateHeaders = headerNames.GroupBy(x => x, StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToArray();
+        if (duplicateHeaders.Length > 0)
+            throw new InvalidDataException($"GSTR-2B CSV contains duplicate headers: {string.Join(", ", duplicateHeaders)}.");
+        var headers = headerNames.Select((key, index) => (key, index))
+            .ToDictionary(x => x.key, x => x.index, StringComparer.OrdinalIgnoreCase);
+        int Col(params string[] names)
+        {
+            foreach (var name in names)
+                if (headers.TryGetValue(Header(name), out var index)) return index;
+            return -1;
         }
-        if(result.Count==0)throw new InvalidDataException("No valid B2B invoice rows found.");
+
+        var gst = Col("GSTIN of supplier", "Supplier GSTIN", "GSTIN/UIN of Supplier", "GSTIN");
+        var inv = Col("Invoice number", "Invoice No", "Document Number", "Note Number");
+        var date = Col("Invoice Date", "Document Date", "Note Date");
+        var value = Col("Invoice Value", "Document Value", "Note Value");
+        var taxable = Col("Taxable Value", "Taxable Amount");
+        var igst = Col("Integrated Tax", "IGST");
+        var cgst = Col("Central Tax", "CGST");
+        var sgst = Col("State/UT Tax", "State Tax", "SGST");
+        var cess = Col("Cess");
+        if (gst < 0 || inv < 0 || value < 0)
+            throw new InvalidDataException("Required columns missing: supplier GSTIN, invoice number and invoice value.");
+
+        string Cell(List<string> row, int index) =>
+            index >= 0 && index < row.Count ? row[index].Trim() : string.Empty;
+
+        var result = new List<Gstr2BInvoice>();
+        for (var n = 1; n < rows.Count; n++)
+        {
+            var row = rows[n];
+            if (row.All(string.IsNullOrWhiteSpace)) continue;
+            if (row.Count != rows[0].Count)
+                throw new InvalidDataException($"GSTR-2B CSV row {n + 1} has {row.Count} fields; expected {rows[0].Count}.");
+
+            var supplierGstin = NormalizeGstin(Cell(row, gst));
+            var invoiceNumber = Cell(row, inv);
+            if (supplierGstin.Length == 0 && invoiceNumber.Length == 0) continue;
+            if (!GstinValidator.IsValid(supplierGstin))
+                throw new InvalidDataException($"Invalid supplier GSTIN format or checksum on CSV row {n + 1}.");
+            if (invoiceNumber.Length == 0)
+                throw new InvalidDataException($"Missing invoice number on CSV row {n + 1}.");
+            DateTime? invoiceDate = date < 0 ? null : ParseRequiredDate(Cell(row, date), n + 1);
+            result.Add(new(supplierGstin, invoiceNumber, invoiceDate,
+                Amount(Cell(row, value), n + 1, "invoice value"),
+                Amount(Cell(row, taxable), n + 1, "taxable value"),
+                Amount(Cell(row, igst), n + 1, "IGST"),
+                Amount(Cell(row, cgst), n + 1, "CGST"),
+                Amount(Cell(row, sgst), n + 1, "SGST"),
+                Amount(Cell(row, cess), n + 1, "cess")));
+        }
+        if (result.Count == 0)
+            throw new InvalidDataException("No valid B2B invoice rows found.");
         return result;
     }
 
-    private static List<List<string>> ReadRows(string csv){
-        var rows=new List<List<string>>();var row=new List<string>();var field=new StringBuilder();bool quote=false;csv=csv.TrimStart('\uFEFF');
-        for(int i=0;i<csv.Length;i++){char c=csv[i];if(c=='"'){if(quote&&i+1<csv.Length&&csv[i+1]=='"'){field.Append('"');i++;}else quote=!quote;}
-            else if(c==','&&!quote){row.Add(field.ToString());field.Clear();}
-            else if((c=='\r'||c=='\n')&&!quote){if(c=='\r'&&i+1<csv.Length&&csv[i+1]=='\n')i++;row.Add(field.ToString());field.Clear();if(row.Any(x=>!string.IsNullOrWhiteSpace(x)))rows.Add(row);row=new();}
-            else field.Append(c);}
-        if(quote)throw new InvalidDataException("CSV has an unterminated quoted field.");
-        row.Add(field.ToString());if(row.Any(x=>!string.IsNullOrWhiteSpace(x)))rows.Add(row);return rows;
+    private static List<List<string>> ReadRows(string csv)
+    {
+        var rows = new List<List<string>>();
+        var row = new List<string>();
+        var field = new StringBuilder();
+        var inQuotes = false;
+        var quoteClosed = false;
+        csv = csv.TrimStart('\uFEFF');
+
+        for (var i = 0; i < csv.Length; i++)
+        {
+            var c = csv[i];
+            if (inQuotes)
+            {
+                if (c == '"' && i + 1 < csv.Length && csv[i + 1] == '"')
+                { field.Append('"'); i++; }
+                else if (c == '"')
+                { inQuotes = false; quoteClosed = true; }
+                else field.Append(c);
+                continue;
+            }
+            if (c == '"')
+            {
+                if (field.Length != 0 || quoteClosed)
+                    throw new InvalidDataException("GSTR-2B CSV contains a quote inside an unquoted field.");
+                inQuotes = true;
+            }
+            else if (c == ',')
+            {
+                row.Add(field.ToString()); field.Clear(); quoteClosed = false;
+            }
+            else if (c is '\r' or '\n')
+            {
+                if (c == '\r' && i + 1 < csv.Length && csv[i + 1] == '\n') i++;
+                row.Add(field.ToString()); field.Clear(); quoteClosed = false;
+                if (row.Any(x => !string.IsNullOrWhiteSpace(x))) rows.Add(row);
+                row = new List<string>();
+            }
+            else
+            {
+                if (quoteClosed && !char.IsWhiteSpace(c))
+                    throw new InvalidDataException("GSTR-2B CSV contains trailing characters after a quoted field.");
+                if (!quoteClosed) field.Append(c);
+            }
+        }
+        if (inQuotes)
+            throw new InvalidDataException("GSTR-2B CSV has an unterminated quoted field.");
+        row.Add(field.ToString());
+        if (row.Any(x => !string.IsNullOrWhiteSpace(x))) rows.Add(row);
+        return rows;
     }
+
     private static string Header(string s)=>new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
     private static string NormalizeGstin(string? s)=>(s??"").Trim().Replace(" ","").ToUpperInvariant();
     private static string NormalizeInvoice(string? s)=>new((s??"").Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
-    private static DateTime? ParseDate(string? s){if(string.IsNullOrWhiteSpace(s))return null;
-        string[] f={"dd-MM-yyyy","dd/MM/yyyy","yyyy-MM-dd","d-M-yyyy","d/M/yyyy"};
-        if(DateTime.TryParseExact(s.Trim(),f,CultureInfo.InvariantCulture,DateTimeStyles.None,out var d))return d.Date;
-        return DateTime.TryParse(s,CultureInfo.GetCultureInfo("en-IN"),DateTimeStyles.None,out d)?d.Date:null;}
-    private static decimal Amount(string s,int row,string field){if(string.IsNullOrWhiteSpace(s)||s=="-")return 0m;
-        var v=s.Replace(",","").Replace("₹","").Trim();
-        if(decimal.TryParse(v,NumberStyles.Number|NumberStyles.AllowParentheses,CultureInfo.InvariantCulture,out var d))return d;
-        throw new InvalidDataException($"Invalid {field} on CSV row {row}: '{s}'.");}
+    private static DateTime? ParseDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return DateTime.TryParse(value.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date)
+            ? date : null;
+    }
+
+    private static DateTime ParseRequiredDate(string? value, int row)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            throw new InvalidDataException($"Missing invoice date on GSTR-2B CSV row {row}.");
+        string[] formats = ["dd-MM-yyyy", "dd/MM/yyyy", "yyyy-MM-dd", "d-M-yyyy", "d/M/yyyy"];
+        if (DateTime.TryParseExact(value.Trim(), formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return date.Date;
+        throw new InvalidDataException($"Invalid invoice date on GSTR-2B CSV row {row}.");
+    }
+    private static decimal Amount(string value, int row, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim() == "-") return 0m;
+        var normalized = value.Replace(",", "", StringComparison.Ordinal).Replace("₹", "", StringComparison.Ordinal).Trim();
+        if (!decimal.TryParse(normalized, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount))
+            throw new InvalidDataException($"Invalid {field} on CSV row {row}.");
+        if (amount < 0)
+            throw new InvalidDataException($"Negative {field} is not allowed on GSTR-2B CSV row {row}.");
+        return amount;
+    }
     private sealed record Book(string Invoice,string Gstin,string? Voucher,DateTime? Date,decimal Value,bool IsGstinValid);
 }
