@@ -65,6 +65,23 @@ public sealed class Gstr1DocumentsIssuedWorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_RejectsSerialRangesWithDifferentPrefixesOrInconsistentNumericSuffixes()
+    {
+        var rows = new[]
+        {
+            new Gstr1DocumentSeries(Gstr1DocumentType.OutwardSupplyInvoice, "INV-001", "CN-010", 10, 0),
+            new Gstr1DocumentSeries(Gstr1DocumentType.CreditNote, "CN-001", "CN-END", 1, 0),
+            new Gstr1DocumentSeries(Gstr1DocumentType.DebitNote, "DN-001", "DN-010", 10, 0)
+        };
+
+        var result = _service.Prepare(new(2026, 4, 1), new(2026, 4, 30), rows);
+
+        Assert.Equal(1, result.IncludedSeriesCount);
+        Assert.Equal(2, result.Issues.Count(x => x.Code == "INVALID_SERIAL_RANGE_FORMAT"));
+        Assert.Contains(result.Series, x => x.DocumentType == Gstr1DocumentType.DebitNote);
+    }
+
+    [Fact]
     public void Prepare_RequiresTable13FromMay2025WhenSpecifiedTablesContainData()
     {
         var applicability = new Gstr1Table13Applicability(HasTable4Data: true);
