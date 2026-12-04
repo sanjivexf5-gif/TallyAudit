@@ -65,6 +65,24 @@ public sealed class Gstr1HsnWorkpaperServiceTests
     }
 
     [Fact]
+    public void Prepare_ExcludesEveryHsnLineSharingADuplicateSourceId()
+    {
+        var rows = new[]
+        {
+            new Gstr1HsnLine("V1", Gstr1HsnSupplyTab.B2B, "9983", "Consultancy", "OTH", 1, 18, 1000, 0, 90, 90, 0),
+            new Gstr1HsnLine(" v1 ", Gstr1HsnSupplyTab.B2B, "9983", "Consultancy", "OTH", 2, 18, 2000, 0, 180, 180, 0),
+            new Gstr1HsnLine("V2", Gstr1HsnSupplyTab.B2C, "9983", "Consultancy", "OTH", 1, 18, 500, 90, 0, 0, 0)
+        };
+
+        var result = _service.Prepare(new(2026, 4, 1), new(2026, 4, 30), 4_00_00_000m, rows);
+
+        Assert.Equal(1, result.IncludedLineCount);
+        Assert.Equal(2, result.Issues.Count(x => x.Code == "DUPLICATE_SOURCE_ID"));
+        Assert.Equal(500m, Assert.Single(result.Summaries).TaxableValue);
+        Assert.False(result.IsReadyForReview);
+    }
+
+    [Fact]
     public void Prepare_RejectsInvalidPeriodAndNegativeTurnover()
     {
         Assert.Throws<ArgumentException>(() => _service.Prepare(new(2026, 5, 1), new(2026, 4, 1), 0, Array.Empty<Gstr1HsnLine>()));
