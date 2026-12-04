@@ -28,6 +28,7 @@ public partial class PracticeEngagementsViewModel : ObservableObject, INavigatio
     [ObservableProperty] private AppUser? _reviewerUser;
     [ObservableProperty] private string _statusMessage = string.Empty;
     [ObservableProperty] private bool _isLoading;
+    [ObservableProperty] private string _deadlineSummary = "Select a client to view deadline health.";
 
     public ObservableCollection<PracticeClient> Clients { get; } = new();
     public ObservableCollection<PracticeClientEntity> Entities { get; } = new();
@@ -93,13 +94,35 @@ public partial class PracticeEngagementsViewModel : ObservableObject, INavigatio
     private async Task LoadEngagementsAsync()
     {
         Engagements.Clear();
-        if (SelectedClient == null) return;
+        if (SelectedClient == null)
+        {
+            DeadlineSummary = "Select a client to view deadline health.";
+            return;
+        }
         try
         {
-            foreach (var item in await _practice.GetEngagementsAsync(SelectedClient.Id))
-                Engagements.Add(item);
+            var clientId = SelectedClient.Id;
+            var items = await _practice.GetEngagementsAsync(clientId);
+            if (!string.Equals(SelectedClient?.Id, clientId, StringComparison.Ordinal)) return;
+            foreach (var item in items) Engagements.Add(item);
+            UpdateDeadlineSummary();
         }
         catch (Exception ex) { StatusMessage = $"Could not load engagements: {ex.Message}"; }
+    }
+
+    private void UpdateDeadlineSummary()
+    {
+        var active = Engagements.Where(item =>
+            !string.Equals(item.Status, "Completed", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(item.Status, "Cancelled", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var today = DateTime.Today;
+        var overdue = active.Count(item => item.DueDate.HasValue && item.DueDate.Value.Date < today);
+        var dueToday = active.Count(item => item.DueDate.HasValue && item.DueDate.Value.Date == today);
+        var upcoming = active.Count(item => item.DueDate.HasValue
+            && item.DueDate.Value.Date > today && item.DueDate.Value.Date <= today.AddDays(7));
+        var later = active.Count(item => item.DueDate.HasValue && item.DueDate.Value.Date > today.AddDays(7));
+        var noDueDate = active.Count(item => !item.DueDate.HasValue);
+        DeadlineSummary = $"Active deadlines: {overdue} overdue · {dueToday} due today · {upcoming} due within 7 days · {later} later · {noDueDate} without a due date";
     }
 
     [RelayCommand]
