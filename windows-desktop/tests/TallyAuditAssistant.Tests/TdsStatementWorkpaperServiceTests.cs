@@ -117,7 +117,8 @@ public sealed class TdsStatementWorkpaperServiceTests
 
         var result = _service.Prepare(TdsStatementKind.NonSalaryResident,
             new(2026, 4, 1), new(2026, 6, 30), "TY 2026-27", 1,
-            "ABCD12345E", new[] { duplicateOne, duplicateTwo, independent });
+            "ABCD12345E", new[] { duplicateOne, duplicateTwo, independent },
+            new[] { new TdsStatementChallan("CIN-1", new(2026, 5, 7), 10000m) });
 
         var issue = Assert.Single(result.Issues.Where(x => x.Code == "DUPLICATE_DEDUCTEE_REFERENCE"));
         Assert.Equal("SOURCE-42", issue.Reference);
