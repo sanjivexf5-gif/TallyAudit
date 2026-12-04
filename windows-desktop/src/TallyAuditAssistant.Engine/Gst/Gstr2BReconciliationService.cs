@@ -167,7 +167,7 @@ public sealed class Gstr2BReconciliationService
                 throw new InvalidDataException($"Invalid supplier GSTIN format or checksum on CSV row {n + 1}.");
             if (invoiceNumber.Length == 0)
                 throw new InvalidDataException($"Missing invoice number on CSV row {n + 1}.");
-            var invoiceDate = date < 0 ? null : ParseRequiredDate(Cell(row, date), n + 1);
+            DateTime? invoiceDate = date < 0 ? null : ParseRequiredDate(Cell(row, date), n + 1);
             result.Add(new(supplierGstin, invoiceNumber, invoiceDate,
                 Amount(Cell(row, value), n + 1, "invoice value"),
                 Amount(Cell(row, taxable), n + 1, "taxable value"),
@@ -236,6 +236,13 @@ public sealed class Gstr2BReconciliationService
     private static string Header(string s)=>new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
     private static string NormalizeGstin(string? s)=>(s??"").Trim().Replace(" ","").ToUpperInvariant();
     private static string NormalizeInvoice(string? s)=>new((s??"").Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
+    private static DateTime? ParseDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        return DateTime.TryParse(value.Trim(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeLocal, out var date)
+            ? date : null;
+    }
+
     private static DateTime ParseRequiredDate(string? value, int row)
     {
         if (string.IsNullOrWhiteSpace(value))
