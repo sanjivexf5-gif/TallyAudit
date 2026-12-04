@@ -111,7 +111,13 @@ public sealed class TdsStatementWorkpaperService
                 Add("TDS_EXCEEDS_PAYMENT", "Tax deducted exceeds the underlying amount paid or credited; verify gross-up or data mapping.");
             if (line.TaxDeposited > line.TaxDeducted)
                 Add("DEPOSIT_EXCEEDS_DEDUCTION", "Tax deposited allocated to this line exceeds tax deducted; reconcile challan allocation.");
-            if (valid) accepted.Add(line);
+            if (valid) accepted.Add(line with
+            {
+                DeducteePan = line.DeducteePan.Trim().ToUpperInvariant(),
+                SectionOrProvision = line.SectionOrProvision.Trim(),
+                ChallanReference = string.IsNullOrWhiteSpace(line.ChallanReference) ? null : line.ChallanReference.Trim(),
+                DeducteeReference = string.IsNullOrWhiteSpace(line.DeducteeReference) ? null : line.DeducteeReference.Trim()
+            });
         }
 
         // Detect duplicate identities from the complete source before validating individual rows.
@@ -139,7 +145,7 @@ public sealed class TdsStatementWorkpaperService
                 issues.Add(new("CHALLAN_DATE_REVIEW", "Challan deposit date is unusually later than the statement period; verify timing and allocation.", Reference: challan.ChallanReference));
             if (challan.Tax < 0 || challan.Surcharge < 0 || challan.Cess < 0 || challan.Interest < 0 || challan.Fee < 0)
             { issues.Add(new("NEGATIVE_CHALLAN_COMPONENT", "Challan tax, surcharge, cess, interest and fee components cannot be negative.", Reference: challan.ChallanReference)); continue; }
-            acceptedChallans.Add(challan);
+            acceptedChallans.Add(challan with { ChallanReference = challan.ChallanReference.Trim() });
         }
 
         // Match deductee allocations to the challan pool. TRACES treats excess
